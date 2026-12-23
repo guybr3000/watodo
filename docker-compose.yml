@@ -21,6 +21,7 @@ services:
       - PORT=3001
       - OUTPUT_DIR=/app/inbox
       - AUTH_DIR=/app/auth_info_baileys
+      - CONFIG_PATH=/app/data/config.json
       - TARGET_CHAT_NAME=${TARGET_CHAT_NAME:-To Do}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GITHUB_TOKEN=${GITHUB_TOKEN:-}
@@ -29,3 +30,5 @@ services:
       - ./inbox:/app/inbox
       # WhatsApp authentication & session cache
       - ./auth_info_baileys:/app/auth_info_baileys
+      # Settings saved from the dashboard (contains API keys)
+      - ./data:/app/data

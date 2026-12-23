@@ -14,8 +14,8 @@ export interface AppConfig {
 
 import fs from 'fs-extra';
 
-// Load persistent config.json if present
-const configJsonPath = path.resolve(process.cwd(), 'config.json');
+// Load persistent config.json if present. CONFIG_PATH lets Docker keep it on a mounted volume.
+const configJsonPath = path.resolve(process.cwd(), process.env.CONFIG_PATH || 'config.json');
 let savedConfigJson: Partial<AppConfig> = {};
 try {
   if (fs.existsSync(configJsonPath)) {
@@ -85,6 +85,7 @@ export async function persistEnvConfig(updated: Partial<AppConfig>): Promise<voi
       } catch {}
     }
     const merged = { ...currentJson, ...updated };
+    await fs.ensureDir(path.dirname(configJsonPath));
     await fs.writeJson(configJsonPath, merged, { spaces: 2 });
   } catch (jsonErr: any) {
     console.warn('[Config] Could not write config.json:', jsonErr.message);

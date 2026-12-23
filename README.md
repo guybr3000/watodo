@@ -72,6 +72,7 @@ API keys, so it is gitignored — copy `config.example.json` if you prefer to se
 | `OUTPUT_DIR` | Where Markdown is written | `./inbox` |
 | `PORT` | Backend port | `3001` |
 | `AUTH_DIR` | WhatsApp session cache | `./auth_info_baileys` |
+| `CONFIG_PATH` | Where dashboard settings are saved | `./config.json` (`./data/config.json` in Docker) |
 
 ## Importing an existing chat export
 
@@ -109,12 +110,19 @@ docker compose logs -f
 ```
 Scan the QR code from WhatsApp (**Settings** → **Linked Devices** → **Link a Device**).
 
-### 4. Stopping the Container
+### 4. Updating
+Rebuild with `--pull` to pick up Node security fixes; a restart alone keeps the old image:
+```bash
+docker compose build --pull
+docker compose up -d
+```
+
+### 5. Stopping the Container
 ```bash
 docker compose down
 ```
 
-> **Data Persistence**: WhatsApp auth credentials (`auth_info_baileys/`) and generated Markdown notes/media (`inbox/`) are mapped as host volumes and persist across container updates.
+> **Data Persistence**: WhatsApp auth credentials (`auth_info_baileys/`), generated Markdown notes/media (`inbox/`) and dashboard settings (`data/`) are mapped as host volumes and persist across container updates.
 
 ## Scripts
 
