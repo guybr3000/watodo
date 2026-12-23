@@ -26,6 +26,7 @@ Thumbs.db
 
 # Local runtime settings — written by the app, contains API keys & machine paths
 config.json
+/data/
 
 # Personal knowledge base (your own ingested notes & media — keep local)
 inbox/

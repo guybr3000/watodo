@@ -1,6 +1,9 @@
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
+  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
+  WAVersion,
   WASocket,
   WAMessage,
   downloadMediaMessage
@@ -30,6 +33,12 @@ let lastDisconnectReason: string | null = null;
 let reconnectTimer: NodeJS.Timeout | null = null;
 let reconnectAttempts = 0;
 let initInFlight: Promise<WASocket> | null = null;
+
+// WhatsApp answers 405 when the advertised WhatsApp Web version is too old. It does so
+// before issuing a QR code, so clearing the session cannot help; only a newer version can.
+const CLIENT_OUTDATED = 405;
+const VERSION_LOOKUP_TIMEOUT_MS = 8000;
+let versionRejected = false;
 
 // Module scoped so deduplication survives a reconnect: a fresh socket replays recent
 // messages, and a per-socket set would re-ingest every one of them.
@@ -137,6 +146,28 @@ export async function initWhatsAppClient(): Promise<WASocket> {
   }
 }
 
+/**
+ * Look up a current WhatsApp Web version, because the one bundled with Baileys expires.
+ * Prefers the version Baileys publishes, and switches to the one WhatsApp itself serves
+ * after a rejection. Returns undefined (use the bundled version) if both lookups fail.
+ */
+async function resolveWaVersion(): Promise<WAVersion | undefined> {
+  const lookups = [fetchLatestBaileysVersion, fetchLatestWaWebVersion];
+  if (versionRejected) lookups.reverse();
+
+  for (const lookup of lookups) {
+    const { version, isLatest } = await lookup({ timeout: VERSION_LOOKUP_TIMEOUT_MS });
+    if (isLatest) return version;
+  }
+
+  eventStream.emit({
+    type: 'warning',
+    stage: 'listener',
+    message: 'Could not look up the current WhatsApp Web version. Trying the bundled one.'
+  });
+  return undefined;
+}
+
 async function startWhatsAppSocket(): Promise<WASocket> {
   cancelPendingReconnect();
   await teardownSocket();
@@ -147,10 +178,13 @@ async function startWhatsAppSocket(): Promise<WASocket> {
     message: 'Initializing WhatsApp Web Baileys client...'
   });
 
+  // Resolved before the credentials are read, so a reset during the lookup is not missed.
+  const version = await resolveWaVersion();
   const { state, saveCreds } = await useMultiFileAuthState(config.authDir);
 
   const activeSock = makeWASocket({
     auth: state,
+    ...(version ? { version } : {}),
     printQRInTerminal: false,
     syncFullHistory: false
   });
@@ -165,6 +199,7 @@ async function startWhatsAppSocket(): Promise<WASocket> {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
+      versionRejected = false;
       connectionStatus = 'qr_ready';
       currentQrCode = qr;
       currentQrDataUrl = await QRCode.toDataURL(qr);
@@ -188,6 +223,7 @@ async function startWhatsAppSocket(): Promise<WASocket> {
     }
 
     if (connection === 'open') {
+      versionRejected = false;
       connectionStatus = 'connected';
       currentQrCode = null;
       currentQrDataUrl = null;
@@ -210,9 +246,11 @@ async function startWhatsAppSocket(): Promise<WASocket> {
 
       const statusCode = (lastDisconnect?.error as any)?.output?.statusCode;
       const reasonName = DisconnectReason[statusCode as DisconnectReason];
-      lastDisconnectReason =
-        (lastDisconnect?.error as any)?.message ||
-        (reasonName ? `Disconnected (${reasonName})` : 'Connection closed');
+      versionRejected = statusCode === CLIENT_OUTDATED;
+      lastDisconnectReason = versionRejected
+        ? 'WhatsApp rejected this client version as outdated (405)'
+        : (lastDisconnect?.error as any)?.message ||
+          (reasonName ? `Disconnected (${reasonName})` : 'Connection closed');
 
       // 401 means the phone unlinked this device, so the saved credentials can never
       // succeed again. Clear them and come back with a pairing QR code instead of

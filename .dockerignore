@@ -20,6 +20,7 @@ inbox
 chat_export_temp
 *.zip
 config.json
+data
 
 # OS files
 .DS_Store

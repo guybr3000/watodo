@@ -13,7 +13,7 @@
     "build": "tsc && vite build --config vite.config.ts",
     "start": "node dist/server.js",
     "parse:archive": "tsx src/scripts/importArchive.ts",
-    "docker:build": "docker compose build",
+    "docker:build": "docker compose build --pull",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f"
